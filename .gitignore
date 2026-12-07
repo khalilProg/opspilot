@@ -1,4 +1,8 @@
 .env
+.env.*
+!.env.exemple
+images.env
+image-manifest.json
 .idea/
 .vscode/
 target/
