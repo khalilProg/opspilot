@@ -56,7 +56,9 @@ See the [dashboard design system](DESIGN.md).
 
 GitHub Actions runs the Java, Go, frontend, and Compose checks on every pull request and push to `main`. The integration job builds all four application images, starts PostgreSQL and RabbitMQ, and exercises the gateway, monitor API, incident lifecycle, and notification delivery. `CI Gate` reports success only when every job passes.
 
-See the [CI workflow and branch protection setup](docs/ci-cd-architecture.md).
+On a successful push to `main`, the publisher verifies four image digests in GHCR. A separate workflow requests staging deployment using the completed CI run ID. The private deployment workflow validates the publication independently before updating the application containers.
+
+See [CI/CD architecture, branch protection and staging verification](docs/ci-cd-architecture.md).
 
 ## Release verification
 
