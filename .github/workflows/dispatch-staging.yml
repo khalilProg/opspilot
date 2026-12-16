@@ -1,0 +1,58 @@
+name: Dispatch staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: read
+
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'khalilProg/opspilot' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    environment: staging-dispatch
+    timeout-minutes: 5
+    env:
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Require successful CI, publication and a retained manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          gh api "$run/jobs?per_page=100" | jq -e '
+            [.jobs[] | select(.conclusion == "success") | .name] as $passed |
+            (["CI Gate", "Publish containers / Build and publish four images"] - $passed) == []
+          ' >/dev/null
+          gh api "$run/artifacts?name=image-manifest" | jq -e --arg sha "$SOURCE_SHA" '
+            .total_count == 1 and (.artifacts[0] |
+              .name == "image-manifest" and .expired == false and
+              .workflow_run.head_sha == $sha and (.digest | test("^sha256:[0-9a-f]{64}$")))
+          ' >/dev/null
+      - name: Request staging deployment for this CI run
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_DISPATCH_TOKEN }}
+          TARGET: ${{ vars.STAGING_DEPLOY_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if [[ -z $GH_TOKEN || ! $TARGET =~ ^khalilProg/[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Check the staging-dispatch environment configuration."
+            exit 1
+          fi
+          if ! gh api --silent --method POST "repos/$TARGET/actions/workflows/deploy-staging.yml/dispatches" \
+            -f ref=main -f "inputs[run_id]=$RUN_ID" 2>/dev/null; then
+            echo "::error::Dispatch failed. Check target workflow, token scope and expiry."
+            exit 1
+          fi
+          echo "Requested staging deployment for CI run $RUN_ID." >> "$GITHUB_STEP_SUMMARY"
