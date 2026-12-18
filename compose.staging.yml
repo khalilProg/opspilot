@@ -1,0 +1,20 @@
+services:
+  gateway:
+    build: !reset null
+    image: ${FRONTEND_IMAGE:?Missing frontend image}
+    pull_policy: always
+
+  monitor-service:
+    build: !reset null
+    image: ${MONITOR_IMAGE:?Missing monitor image}
+    pull_policy: always
+
+  incident-service:
+    build: !reset null
+    image: ${INCIDENT_IMAGE:?Missing incident image}
+    pull_policy: always
+
+  notification-service:
+    build: !reset null
+    image: ${NOTIFICATION_IMAGE:?Missing notification image}
+    pull_policy: always
